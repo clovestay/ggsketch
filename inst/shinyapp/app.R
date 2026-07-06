@@ -25,6 +25,15 @@ design_from_df <- function(df, add.margins = T) {
 
 build_patchwork <- function(df, available, add.labels=T, add.margins=0, label.type = "lowercase") {
   plots.for.layout = available[df$id]
+
+  # check if patchwork output --> ggdraw
+  plots.for.layout <- lapply(seq_along(df$id), function(i) {
+    if("patchwork" %in% class(plots.for.layout[[i]])) {
+      return(cowplot::ggdraw(plots.for.layout[[i]]))
+    }
+    return(plots.for.layout[[i]])
+  })
+
   if(add.labels) {
     label.list = letters
     if(label.type == "uppercase") {
@@ -736,9 +745,14 @@ server <- function(input, output, session) {
     lapply(names(available.plots()), function(id) {
 
       plot_obj <- tryCatch(plt <- eligible.plots()[[id]], error = function(e) NULL)
-      size_ok <- object.size(plot_obj)
 
-      if(!is.na(size_ok) & size_ok > 2e6) {
+      safe_mode = getSettingsOption("settingsUseSafeMode")
+      size_ok <- object.size(plot_obj)
+      allowed_size <- getSettingsOption("settingsPlotSize")
+
+      if(safe_mode | (!is.na(size_ok) &
+         (is.numeric(allowed_size) & allowed_size > 0 &
+         size_ok > 1e6 * allowed_size))) {
         # big plot -- defer rendering in interactive mode:
         output[[paste0("plot_", id)]] <- renderPlot({
           ggplot() + geom_blank() + annotate("text", label = sprintf("%s (Large plot)", id), x = 0, y = 0, size = 10) +
