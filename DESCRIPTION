@@ -12,6 +12,7 @@ Imports:
     ggplot2,
     patchwork,
     rstudioapi,
-    shiny
+    shiny,
+    shinyjs
 URL: https://github.com/clovestay/ggsketch
 BugReports: https://github.com/clovestay/ggsketch/issues
