@@ -52,6 +52,23 @@ fetch_autosave <- function(do.autosave) {
 }
 
 
+# Loading saved layouts ---------------------------------------------------
+
+get_saved_layouts <- function() {
+  return(
+    .pkg_env$saved_layouts
+  )
+}
+
+get_saved_layout <- function(layout.name) {
+  return(.pkg_env$saved_layouts[[layout.name]])
+}
+
+add_saved_layout <- function(layout, name) {
+  .pkg_env$saved_layouts[[name]] = layout
+}
+
+
 # Settings options loading ------------------------------------------------
 
 save_settings_options <- function(opts) {

@@ -123,6 +123,10 @@ getSettingsOption <- function(opt, slider=F) {
   }
 }
 
+getLayouts <- function() {
+  return(ggsketch:::get_saved_layouts())
+}
+
 ui <- page_fillable(
 
   shinyjs::useShinyjs(),
@@ -312,6 +316,23 @@ ui <- page_fillable(
         Shiny.setInputValue('layout_export', JSON.stringify(layout), {priority: 'event'});
       });
 
+      Shiny.addCustomMessageHandler('export_grid_save', function(msg) {
+
+        console.log('exporting grid');
+
+        const layout = window.grid.engine.nodes.map(n => ({
+          id: n.id,
+          x: n.x,
+          y: n.y,
+          w: n.w,
+          h: n.h
+        }));
+        console.log(layout)
+
+        Shiny.setInputValue('layout_save', JSON.stringify(layout), {priority: 'event'});
+      });
+
+
       Shiny.addCustomMessageHandler('update-grid-dragins', function(msg) {
         GridStack.setupDragIn('.sidebar-widget')
       })
@@ -344,6 +365,11 @@ ui <- page_fillable(
   layout_columns(
 
       layout_column_wrap(
+        style = "
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+          ",
           card(
             card_header(
               div(
@@ -359,8 +385,15 @@ ui <- page_fillable(
                 )
               )
             ),
-            textInput("searchEnvironment", label = NULL, updateOn = "change", width = "100%", placeholder = "Search..."),
-            uiOutput("buttons")
+            div(
+              style = "
+              position: sticky;
+              top: 0;
+              z-index: 10; background: white; padding:0.5rem",
+              textInput("searchEnvironment", label = NULL, updateOn = "change", width = "100%", placeholder = "Search...")
+            ),
+            uiOutput("buttons"),
+            style = "flex: 5;"
           ),
           card(
             card_header("Settings"),
@@ -388,7 +421,7 @@ ui <- page_fillable(
                 span(icon("circle-info"), style = "color: #000000; cursor: pointer;"),
                 "Resolution of the grid editor."
               )
-            )
+            ), style = "flex: 1;"
           ),
           heights_equal = "row", fill = F, fillable = T
       ),
@@ -403,6 +436,29 @@ ui <- page_fillable(
         ),
         nav_panel(
           "Output", uiOutput("pdf_view"), value = "pdf_refresh"
+        ),
+        nav_spacer(),
+        nav_item(
+          div(
+            class = "d-flex gap-2",
+            actionButton(
+              "load_layout",
+              label = NULL,
+              icon = icon("file-import"),
+              class = "btn-sm btn-outline-secondary"
+            ),
+          )
+        ),
+        nav_item(
+          div(
+            class = "d-flex gap-2",
+            actionButton(
+              "save_layout_modal",
+              label = NULL,
+              icon = icon("floppy-disk"),
+              class = "btn-sm btn-outline-secondary"
+            ),
+          )
         )
       ),
 
@@ -492,6 +548,7 @@ server <- function(input, output, session) {
       height = "800px"
     )
   })
+
 
   output$properties <- renderText("Click on a plot in the grid to inspect")
 
@@ -666,10 +723,10 @@ server <- function(input, output, session) {
               )
             ),
             tags$script(HTML("
-        setTimeout(function() {
-          GridStack.setupDragIn('.sidebar-widget');
-        }, 0);
-        "))
+            setTimeout(function() {
+              GridStack.setupDragIn('.sidebar-widget');
+            }, 0);
+            "))
           )
         })
       } else {
@@ -822,6 +879,95 @@ server <- function(input, output, session) {
       if (input$renderPresets == "manual") shinyjs::enable else shinyjs::disable
     )
   })
+
+
+# Saved layouts -----------------------------------------------------------
+
+  output$saved_layout_buttons <- renderUI({
+    tagList(
+      lapply(names(ggsketch:::get_saved_layouts()), function(id) {
+        actionButton(
+          inputId = sprintf("layoutLoad_%s", id),
+          label = id
+        )
+      })
+    )
+  })
+
+  observeEvent(input$load_layout, {
+    showModal(
+      modalDialog(
+        title = "Load a layout",
+        easy_close = TRUE,
+        uiOutput("saved_layout_buttons")
+      )
+    )
+
+    session$onFlushed(function() {
+      lapply(names(ggsketch:::get_saved_layouts()), function(id) {
+        observeEvent(input[[paste0("layoutLoad_", id, sep="")]], {
+          removeModal()
+          print("loading layout...")
+          loaded_layout <- ggsketch:::get_saved_layout(id)
+          print(loaded_layout)
+          add.to.active.plots <- c()
+          if(!is.null(loaded_layout)) {
+            apply(loaded_layout, MARGIN=1, FUN=function(widget) {
+              if(widget["id"][[1]] %in% names(ggsketch:::get_plot_data())) {
+                session$sendCustomMessage("add_widget", widget %>% as.list)
+              }
+            })
+            add.to.active.plots <- loaded_layout$id[loaded_layout$id %in% names(ggsketch:::get_plot_data())]
+            active.plots(add.to.active.plots)
+            refreshAvailablePlots(add.to.active.plots)
+          }
+        }, ignoreInit = TRUE)
+      })
+    }, once = TRUE)
+
+  })
+
+  observeEvent(input$save_layout_modal, {
+    showModal(
+      modalDialog(
+        title = "Save a layout",
+        textInput("layout_save_name", "Name", placeholder="cool_layout", updateOn="blur"),
+        actionButton("layout_save_message", "Save"),
+        easy_close = TRUE
+      )
+    )
+  })
+
+  observeEvent(input$layout_save_message, {
+    session$sendCustomMessage("export_grid_save", list())
+  })
+
+  observeEvent(input$layout_save, {
+    df = jsonlite::fromJSON(input$layout_save)
+    ggsketch:::add_saved_layout(df, input$layout_save_name)
+    print("saved layout!")
+  })
+
+
+  # observeEvent{
+  #   ids <- grep("^layoutLoad_", names(input), value = TRUE)
+  #   values <- lapply(ids, function(id) input[[id]])
+  #
+  #
+  #     last_layout <- ggsketch:::get_sketch_layout()
+  #     add.to.active.plots <- c()
+  #     if(!is.null(last_layout)) {
+  #       apply(last_layout, MARGIN=1, FUN=function(widget) {
+  #         if(widget["id"][[1]] %in% names(ggsketch:::get_plot_data())) {
+  #           session$sendCustomMessage("add_widget", widget %>% as.list)
+  #         }
+  #       })
+  #       add.to.active.plots <- last_layout$id[last_layout$id %in% names(ggsketch:::get_plot_data())]
+  #       active.plots(add.to.active.plots)
+  #       refreshAvailablePlots(add.to.active.plots)
+  #     }
+  #   }
+  # }, once = TRUE)
 
 }
 
