@@ -142,22 +142,18 @@ plot_errored <- function(err) {
 #' @param ... Arguments passed to shiny::runApp()
 #'
 #' @export
-run_app <- function(...) {
+run_app <- function(..., launch.browser = getOption("shiny.launch.browser", interactive())) {
 
-  app_dir <- system.file(
-    "shinyapp",
-    package = "ggsketch"
-  )
-
+  app_dir <- system.file("shinyapp", package = "ggsketch")
   if (app_dir == "") {
     stop("Could not find app directory")
   }
 
-  ggsketch:::try_load_options()
+  try_load_options()
+  set_plot_data(parent.frame())
 
-  ggsketch:::set_plot_data(parent.frame())
-  cli::cli_alert_success("Opened app!")
-  shiny::runApp(app_dir, launch.browser = T, quiet = T)
+  cli::cli_alert_success("Launching app...")
+  shiny::runApp(app_dir, launch.browser = launch.browser, quiet = TRUE, ...)
 }
 
 
